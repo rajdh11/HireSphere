@@ -4,7 +4,8 @@ Frontend web application for the **HireSphere Applicant Tracking System (ATS)**.
 
 ## Live Deployment (Vercel)
 
-- **Live URL**: [https://client-nine-bice-18.vercel.app/](https://client-nine-bice-18.vercel.app/)
+- **Frontend URL (Vercel)**: [https://client-nine-bice-18.vercel.app/](https://client-nine-bice-18.vercel.app/)
+- **Backend API URL (Render)**: [https://hiresphere-8oac.onrender.com](https://hiresphere-8oac.onrender.com)
 
 ### Vercel Configuration
 
