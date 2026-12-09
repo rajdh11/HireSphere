@@ -385,19 +385,24 @@ const CandidateProfile = () => {
                                 <button
                                     type="button"
                                     className="btn btn-outline-primary btn-sm d-flex align-items-center justify-content-center gap-2"
-                                    disabled={parsing || !resumeFile}
+                                    disabled={parsing || (!resumeFile && !resumeUrl)}
                                     onClick={async () => {
-                                        if (!resumeFile) return;
+                                        if (!resumeFile && !resumeUrl) return;
                                         setParsing(true);
                                         setError('');
                                         setParsedPreview(null);
                                         try {
-                                            const fd = new FormData();
-                                            fd.append('resume', resumeFile);
-                                            const { data } = await api.post('/candidates/parse-resume', fd, {
-                                                headers: { 'Content-Type': 'multipart/form-data' },
-                                            });
-                                            setParsedPreview(data.extracted);
+                                            let res;
+                                            if (resumeFile) {
+                                                const fd = new FormData();
+                                                fd.append('resume', resumeFile);
+                                                res = await api.post('/candidates/parse-resume', fd, {
+                                                    headers: { 'Content-Type': 'multipart/form-data' },
+                                                });
+                                            } else {
+                                                res = await api.post('/candidates/parse-resume');
+                                            }
+                                            setParsedPreview(res.data.extracted);
                                         } catch (err) {
                                             setError(err.response?.data?.message || 'Resume parsing failed');
                                         } finally {

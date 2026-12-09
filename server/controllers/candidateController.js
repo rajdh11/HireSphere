@@ -2,6 +2,15 @@ const pdfParse = require('pdf-parse');
 const CandidateProfile = require('../models/CandidateProfile');
 const cloudinary = require('../config/cloudinary');
 
+const getSignedResumeUrl = (publicId, fallbackUrl) => {
+    if (!publicId) return fallbackUrl || '';
+    return cloudinary.utils.private_download_url(publicId, 'pdf', {
+        resource_type: 'image',
+        type: 'upload',
+        attachment: false,
+    });
+};
+
 // @desc    Get logged-in candidate profile
 // @route   GET /api/candidates/profile
 const getMyProfile = async (req, res) => {
@@ -15,7 +24,10 @@ const getMyProfile = async (req, res) => {
             return res.status(404).json({ success: false, message: 'Profile not created yet' });
         }
 
-        res.json({ success: true, profile });
+        const profileObj = profile.toObject();
+        profileObj.resumeUrl = getSignedResumeUrl(profile.resumePublicId, profile.resumeUrl);
+
+        res.json({ success: true, profile: profileObj });
     } catch (error) {
         res.status(500).json({ success: false, message: error.message });
     }
@@ -91,7 +103,7 @@ const uploadResume = async (req, res) => {
         res.json({
             success: true,
             message: 'Resume uploaded successfully',
-            resumeUrl: profile.resumeUrl,
+            resumeUrl: getSignedResumeUrl(profile.resumePublicId, profile.resumeUrl),
             completionPercentage: profile.completionPercentage,
         });
     } catch (error) {
@@ -149,11 +161,47 @@ const KNOWN_SKILLS = [
 // @route   POST /api/candidates/parse-resume
 const parseResume = async (req, res) => {
     try {
-        if (!req.file) {
-            return res.status(400).json({ success: false, message: 'Please attach a PDF resume to parse' });
+        let pdfBuffer = req.file?.buffer;
+
+        if (!pdfBuffer) {
+            const profile = await CandidateProfile.findOne({ userId: req.user._id }).select(
+                'resumeUrl resumePublicId'
+            );
+            if (!profile?.resumeUrl) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Please attach or upload a PDF resume first',
+                });
+            }
+
+            let response = await fetch(profile.resumeUrl);
+            if (!response.ok && profile.resumePublicId) {
+                const signedImagePdfUrl = cloudinary.utils.private_download_url(
+                    profile.resumePublicId,
+                    'pdf',
+                    { resource_type: 'image', type: 'upload' }
+                );
+                response = await fetch(signedImagePdfUrl);
+                if (!response.ok) {
+                    const signedRawPdfUrl = cloudinary.utils.private_download_url(
+                        profile.resumePublicId,
+                        'pdf',
+                        { resource_type: 'raw', type: 'upload' }
+                    );
+                    response = await fetch(signedRawPdfUrl);
+                }
+            }
+
+            if (!response.ok) {
+                return res.status(400).json({
+                    success: false,
+                    message: 'Could not download saved resume PDF for parsing',
+                });
+            }
+            pdfBuffer = Buffer.from(await response.arrayBuffer());
         }
 
-        const parsed = await pdfParse(req.file.buffer);
+        const parsed = await pdfParse(pdfBuffer);
         const rawText = (parsed.text || '').replace(/\r/g, '');
         const lines = rawText
             .split('\n')
